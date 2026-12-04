@@ -1,26 +1,53 @@
+# Simpan sebagai: .github/workflows/build.yml  (ganti isi file workflow yang lama)
 name: Build RPGCore
 on:
   push:
+    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Ekstrak RPGCore.zip
+        run: unzip -o RPGCore.zip
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: 21
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
-      - name: Ekstrak dan build
+          gradle-version: 8.10.2
+
+      - name: Build plugin (jar)
+        working-directory: RPGCore
+        run: gradle build --no-daemon
+
+      - name: Build resource pack
+        working-directory: RPGCore
         run: |
-          unzip -q RPGCore.zip
-          cd RPGCore
-          gradle build
-      - uses: actions/upload-artifact@v4
+          pip install pillow
+          python3 tools/build_pack.py build/RPGCore-Pack.zip
+
+      - name: Simpan hasil build
+        uses: actions/upload-artifact@v4
         with:
-          name: RPGCore-jar
-          path: RPGCore/build/libs/*.jar
+          name: RPGCore-hasil
+          path: |
+            RPGCore/build/libs/*.jar
+            RPGCore/build/RPGCore-Pack.zip
+
+      - name: Terbitkan Release "latest" (jar + pack)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest RPGCore/build/libs/RPGCore-*.jar RPGCore/build/RPGCore-Pack.zip \
+            --title "RPGCore terbaru" --notes "Jar plugin dan resource pack hasil build terakhir."
